@@ -4,7 +4,7 @@
 #==============================================
 #
 # 一键运行命令:
-# curl -fsSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui_v1.1.0.sh | sudo bash
+# curl -fSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui_v1.1.0.sh -o txrui.sh && chmod +x txrui.sh && ./txrui.sh
 #
 # 或手动下载:
 # wget -O txrui.sh https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui_v1.1.0.sh
