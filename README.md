@@ -33,13 +33,13 @@
 > 上传到 GitHub 后，请将仓库地址替换为你自己的仓库地址。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh | sudo bash
+curl -fSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui.sh -o txrui.sh && chmod +x txrui.sh && ./txrui.sh
 ```
 
 或：
 
 ```bash
-wget -qO txrui.sh https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh
+wget -qO txrui.sh https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui.sh
 sudo bash txrui.sh
 ```
 
@@ -50,14 +50,6 @@ git clone https://github.com/txrui/script.git
 cd script
 chmod +x txrui.sh
 sudo ./txrui.sh
-```
-
-### 群晖与 PVE 工具
-
-```bash
-wget -qO synology_pve_tools.sh https://raw.githubusercontent.com/txrui/script/refs/heads/main/synology_pve_tools.sh
-chmod +x synology_pve_tools.sh
-sudo ./synology_pve_tools.sh
 ```
 
 ## 使用要求
@@ -79,7 +71,6 @@ sudo ./synology_pve_tools.sh
 | 文件 | 说明 |
 | --- | --- |
 | `txrui.sh` | 主脚本 |
-| `synology_pve_tools.sh` | 群晖与 PVE 专用工具脚本 |
 | `README.md` | 项目说明 |
 | `LICENSE` | MIT 开源许可证 |
 
