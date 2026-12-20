@@ -1,13 +1,13 @@
 #!/bin/bash
 #==============================================
-# 田小瑞一键脚本 v1.0.4
+# 田小瑞一键脚本 v1.1.0
 #==============================================
 #
 # 一键运行命令:
 # curl -fsSL https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh | sudo bash
 #
 # 或手动下载:
-# wget -O txrui.sh https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh
+# wget -O txrui.sh https://raw.githubusercontent.com/txrui/script/refs/heads/txrui.sh
 # chmod +x txrui.sh && sudo ./txrui.sh
 
 # 启用错误检查（在函数定义之前）
@@ -254,7 +254,7 @@ print_divider() {
 }
 
 # ---------- 常量定义 ----------
-readonly SCRIPT_VERSION="v1.0.4"
+readonly SCRIPT_VERSION="v1.1.0"
 readonly GITHUB_RAW_URL="https://raw.githubusercontent.com"
 readonly QB_STATIC_REPO="userdocs/qbittorrent-nox-static"
 
@@ -263,15 +263,25 @@ manage_swap_menu() {
   while true; do
     clear
     print_menu_header "虚拟内存管理"
-    print_option "1" "查看当前虚拟内存"
-    print_option "2" "添加 1G 虚拟内存"
-    print_option "3" "添加 2G 虚拟内存"
-    print_option "4" "添加 4G 虚拟内存"
-    print_option "5" "添加 8G 虚拟内存"
-    print_option "6" "删除虚拟内存"
-    print_option "7" "开机自动挂载设置"
-    print_option "8" "自定义添加虚拟内存"
-    print_option "9" "Swappiness 设定"
+    echo -e "  ${BOLD_CYAN}当前虚拟内存：${NC}"
+    local swap_info
+    swap_info=$(swapon --show 2>/dev/null || true)
+    if [[ -n "$swap_info" ]]; then
+      while IFS= read -r line; do
+        echo -e "    ${CYAN}${line}${NC}"
+      done <<< "$swap_info"
+    else
+      echo -e "    ${YELLOW}无激活的交换空间${NC}"
+    fi
+    echo ""
+    print_option "1" "添加 1G 虚拟内存"
+    print_option "2" "添加 2G 虚拟内存"
+    print_option "3" "添加 4G 虚拟内存"
+    print_option "4" "添加 8G 虚拟内存"
+    print_option "5" "删除虚拟内存"
+    print_option "6" "开机自动挂载设置"
+    print_option "7" "自定义添加虚拟内存"
+    print_option "8" "Swappiness 设定（调整虚拟内存占用比列）"
     print_separator
     echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
     echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
@@ -280,16 +290,11 @@ manage_swap_menu() {
     read -r opt
 
     case "$opt" in
-      1)
-        echo ""
-        swapon --show || echo "无激活的交换空间"
-        echo ""
-        pause ;;
-      2) add_swap 1G ;;
-      3) add_swap 2G ;;
-      4) add_swap 4G ;;
-      5) add_swap 8G ;;
-      6)
+      1) add_swap 1G ;;
+      2) add_swap 2G ;;
+      3) add_swap 4G ;;
+      4) add_swap 8G ;;
+      5)
     # 删除 /swapfile（用户自建 swap 文件）
     if [ -f /swapfile ]; then
         swapoff /swapfile 2>/dev/null
@@ -341,10 +346,10 @@ manage_swap_menu() {
     pause
     ;;
 
-      7)
+      6)
         check_swapfile_autostart || true
         pause ;;
-      8)
+      7)
         question "请输入虚拟内存大小（如 512M 或 3G）: "
         read -r custom_size
         if [[ ! $custom_size =~ ^[0-9]+[MmGg]$ ]]; then
@@ -353,7 +358,7 @@ manage_swap_menu() {
         else
           add_swap "$custom_size"
         fi ;;
-      9) manage_swappiness ;;
+      8) manage_swappiness ;;
       0) return ;;
       99) exit 0 ;;
       *) warn "无效选项"; sleep 1 ;;
@@ -647,19 +652,30 @@ manage_swappiness() {
 BACKUP_DIR="/root"
 DATE=$(date +%Y%m%d_%H%M%S)
 
-# 检测系统类型和版本
-detect_system() {
-    if [ -f /etc/os-release ]; then
+# 检测系统类型和版本：输出 distro:version:pretty_name，保持旧接口兼容
+ detect_system() {
+    if [[ -r /etc/os-release ]]; then
         . /etc/os-release
-        echo "$ID:$VERSION_ID:$PRETTY_NAME"
-    elif [ -f /etc/redhat-release ]; then
-        # 兼容老版本 RHEL/CentOS
-        if grep -q "CentOS" /etc/redhat-release; then
-            version=$(grep -oP '\d+\.\d+' /etc/redhat-release | head -1)
-            echo "centos:$version:CentOS $version"
-        elif grep -q "Red Hat" /etc/redhat-release; then
-            version=$(grep -oP '\d+\.\d+' /etc/redhat-release | head -1)
-            echo "rhel:$version:Red Hat Enterprise Linux $version"
+        local distro="${ID:-unknown}"
+        local version="${VERSION_ID:-unknown}"
+        local pretty="${PRETTY_NAME:-$distro $version}"
+        case " $distro ${ID_LIKE:-} " in
+            *debian*) [[ "$distro" == "ubuntu" ]] || distro="debian" ;;
+            *rhel*|*fedora*|*centos*)
+                case "$distro" in
+                    rocky|almalinux|centos|rhel|fedora) ;;
+                    *) distro="rhel" ;;
+                esac
+                ;;
+        esac
+        echo "$distro:$version:$pretty"
+    elif [[ -r /etc/redhat-release ]]; then
+        local version
+        version=$(grep -oE '[0-9]+(\.[0-9]+)?' /etc/redhat-release | head -1 || true)
+        if grep -qi 'CentOS' /etc/redhat-release; then
+            echo "centos:${version:-unknown}:CentOS ${version:-unknown}"
+        elif grep -qi 'Red Hat' /etc/redhat-release; then
+            echo "rhel:${version:-unknown}:Red Hat Enterprise Linux ${version:-unknown}"
         else
             echo "unknown:unknown:Unknown RHEL-based system"
         fi
@@ -685,84 +701,273 @@ get_package_manager() {
     fi
 }
 
-# Debian/Ubuntu 官方源
-debian_official_sources() {
-    local distro=$1
-    local ver=$2
-
-    if [[ "$distro" == "debian" ]]; then
-        if [[ "$ver" == "11" ]]; then
-            cat <<EOF
-deb http://deb.debian.org/debian bullseye main contrib non-free
-deb-src http://deb.debian.org/debian bullseye main contrib non-free
-
-deb http://deb.debian.org/debian bullseye-updates main contrib non-free
-deb-src http://deb.debian.org/debian bullseye-updates main contrib non-free
-
-deb http://security.debian.org/debian-security bullseye-security main contrib non-free
-deb-src http://security.debian.org/debian-security bullseye-security main contrib non-free
-EOF
-        elif [[ "$ver" == "12" ]]; then
-            cat <<EOF
-deb http://deb.debian.org/debian bookworm main contrib non-free
-deb-src http://deb.debian.org/debian bookworm main contrib non-free
-
-deb http://deb.debian.org/debian bookworm-updates main contrib non-free
-deb-src http://deb.debian.org/debian bookworm-updates main contrib non-free
-
-deb http://security.debian.org/debian-security bookworm-security main contrib non-free
-deb-src http://security.debian.org/debian-security bookworm-security main contrib non-free
-EOF
-        fi
-    elif [[ "$distro" == "ubuntu" ]]; then
-        # Ubuntu 版本映射（修复：补充 18.04/24.10/25.04/25.10 等缺失版本）
-        local codename=""
-        case $ver in
-            "18.04") codename="bionic" ;;
-            "20.04") codename="focal" ;;
-            "21.04") codename="hirsute" ;;
-            "21.10") codename="impish" ;;
-            "22.04") codename="jammy" ;;
-            "22.10") codename="kinetic" ;;
-            "23.04") codename="lunar" ;;
-            "23.10") codename="mantic" ;;
-            "24.04") codename="noble" ;;
-            "24.10") codename="oracular" ;;
-            "25.04") codename="plucky" ;;
-            "25.10") codename="questing" ;;
-        esac
-
-        if [[ -n "$codename" ]]; then
-            cat <<EOF
-deb http://archive.ubuntu.com/ubuntu/ $codename main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ $codename main restricted universe multiverse
-
-deb http://archive.ubuntu.com/ubuntu/ $codename-updates main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ $codename-updates main restricted universe multiverse
-
-deb http://archive.ubuntu.com/ubuntu/ $codename-security main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ $codename-security main restricted universe multiverse
-
-deb http://archive.ubuntu.com/ubuntu/ $codename-backports main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ $codename-backports main restricted universe multiverse
-EOF
-        else
-            warn "未识别的 Ubuntu 版本: $ver，将使用 noble 作为兜底"
-            cat <<'EOF'
-deb http://archive.ubuntu.com/ubuntu/ noble main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ noble main restricted universe multiverse
-
-deb http://archive.ubuntu.com/ubuntu/ noble-updates main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ noble-updates main restricted universe multiverse
-
-deb http://archive.ubuntu.com/ubuntu/ noble-security main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ noble-security main restricted universe multiverse
-
-deb http://archive.ubuntu.com/ubuntu/ noble-backports main restricted universe multiverse
-deb-src http://archive.ubuntu.com/ubuntu/ noble-backports main restricted universe multiverse
-EOF
+# ---------- Debian / Ubuntu APT 源兼容模块 ----------
+# 支持 Debian 10-13、Ubuntu 18.04 及以上；不猜测未知发行版代号。
+apt_get_codename() {
+    local distro="$1" version="$2" codename=""
+    if [[ -r /etc/os-release ]]; then
+        . /etc/os-release
+        if [[ "${ID:-}" == "$distro" && "${VERSION_ID:-}" == "$version" ]]; then
+            codename="${VERSION_CODENAME:-}"
         fi
     fi
+    if [[ -n "$codename" ]]; then
+        printf '%s\n' "$codename"
+        return 0
+    fi
+    if [[ "$distro" == "debian" ]]; then
+        case "$version" in
+            10*) echo buster ;; 11*) echo bullseye ;; 12*) echo bookworm ;; 13*) echo trixie ;;
+            *) return 1 ;;
+        esac
+    elif [[ "$distro" == "ubuntu" ]]; then
+        case "$version" in
+            18.04*) echo bionic ;; 20.04*) echo focal ;; 21.04*) echo hirsute ;; 21.10*) echo impish ;;
+            22.04*) echo jammy ;; 22.10*) echo kinetic ;; 23.04*) echo lunar ;; 23.10*) echo mantic ;;
+            24.04*) echo noble ;; 24.10*) echo oracular ;; 25.04*) echo plucky ;; 25.10*) echo questing ;;
+            26.04*) echo resolute ;; *) return 1 ;;
+        esac
+    else
+        return 1
+    fi
+}
+
+apt_mirror_base() {
+    local distro="$1" mirror="$2" arch=""
+    if [[ "$distro" == "debian" ]]; then
+        case "$mirror" in
+            official) echo "https://deb.debian.org/debian" ;;
+            aliyun) echo "https://mirrors.aliyun.com/debian" ;;
+            tencent) echo "https://mirrors.tencent.com/debian" ;;
+            huawei) echo "https://repo.huaweicloud.com/debian" ;;
+            tsinghua) echo "https://mirrors.tuna.tsinghua.edu.cn/debian" ;;
+            ustc) echo "https://mirrors.ustc.edu.cn/debian" ;;
+            *) return 1 ;;
+        esac
+    elif [[ "$distro" == "ubuntu" ]]; then
+        arch=$(dpkg --print-architecture 2>/dev/null || echo amd64)
+        if [[ "$arch" == arm64 || "$arch" == armhf || "$arch" == ppc64el || "$arch" == s390x || "$arch" == riscv64 ]]; then
+            case "$mirror" in
+                official) echo "https://ports.ubuntu.com/ubuntu-ports" ;;
+                aliyun) echo "https://mirrors.aliyun.com/ubuntu-ports" ;;
+                tencent) echo "https://mirrors.tencent.com/ubuntu-ports" ;;
+                huawei) echo "https://repo.huaweicloud.com/ubuntu-ports" ;;
+                tsinghua) echo "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports" ;;
+                ustc) echo "https://mirrors.ustc.edu.cn/ubuntu-ports" ;;
+                *) return 1 ;;
+            esac
+        else
+            case "$mirror" in
+                official) echo "https://archive.ubuntu.com/ubuntu" ;;
+                aliyun) echo "https://mirrors.aliyun.com/ubuntu" ;;
+                tencent) echo "https://mirrors.tencent.com/ubuntu" ;;
+                huawei) echo "https://repo.huaweicloud.com/ubuntu" ;;
+                tsinghua) echo "https://mirrors.tuna.tsinghua.edu.cn/ubuntu" ;;
+                ustc) echo "https://mirrors.ustc.edu.cn/ubuntu" ;;
+                *) return 1 ;;
+            esac
+        fi
+    else
+        return 1
+    fi
+}
+
+apt_sources_for_mirror() {
+    local distro="$1" version="$2" mirror="$3"
+    local codename base security components security_suite
+    codename=$(apt_get_codename "$distro" "$version") || {
+        error "无法识别 $distro $version 的发行版代号，拒绝生成可能错误的软件源"
+        return 1
+    }
+
+    if [[ "$distro" == "debian" ]]; then
+        # Debian 10/11 已进入旧版本维护/归档阶段，优先使用官方归档，避免镜像站 404。
+        if [[ "$version" == 10* || "$version" == 11* ]]; then
+            if [[ "$mirror" != "official" ]]; then
+                warn "Debian $version 属于旧版本，自动改用 Debian 官方归档源" >&2
+            fi
+            base="https://archive.debian.org/debian"
+            security="https://archive.debian.org/debian-security"
+            if [[ "$version" == 10* ]]; then security_suite="$codename/updates"; else security_suite="$codename-security"; fi
+        else
+            base=$(apt_mirror_base "$distro" "$mirror") || return 1
+            case "$mirror" in
+                official) security="https://security.debian.org/debian-security" ;;
+                aliyun) security="https://mirrors.aliyun.com/debian-security" ;;
+                tencent) security="https://mirrors.tencent.com/debian-security" ;;
+                huawei) security="https://repo.huaweicloud.com/debian-security" ;;
+                tsinghua) security="https://mirrors.tuna.tsinghua.edu.cn/debian-security" ;;
+                ustc) security="https://mirrors.ustc.edu.cn/debian-security" ;;
+            esac
+            security_suite="$codename-security"
+        fi
+        components="main contrib non-free"
+        [[ "$version" == 12* || "$version" == 13* ]] && components="main contrib non-free non-free-firmware"
+        cat <<EOF
+# Txrui_script managed Debian repositories
+deb $base $codename $components
+deb $base ${codename}-updates $components
+deb $security $security_suite $components
+EOF
+    else
+        base=$(apt_mirror_base "$distro" "$mirror") || return 1
+        # EOL Ubuntu releases are moved to old-releases.ubuntu.com; detect via the release metadata.
+        if ! curl -fsSL --connect-timeout 4 --max-time 8 "$base/dists/$codename/InRelease" -o /dev/null 2>/dev/null; then
+            if [[ "$mirror" == "official" ]]; then
+                base="https://old-releases.ubuntu.com/ubuntu"
+                warn "检测到 Ubuntu $codename 在常规仓库不可用，改用 old-releases 归档源" >&2
+            fi
+        fi
+        cat <<EOF
+# Txrui_script managed Ubuntu repositories
+deb $base $codename main restricted universe multiverse
+deb $base ${codename}-updates main restricted universe multiverse
+deb $base ${codename}-security main restricted universe multiverse
+deb $base ${codename}-backports main restricted universe multiverse
+EOF
+    fi
+}
+
+# 镜像站显示名称
+mirror_display_name() {
+    case "$1" in
+        official) echo "官方源" ;;
+        aliyun) echo "阿里云" ;;
+        tencent) echo "腾讯云" ;;
+        huawei) echo "华为云" ;;
+        tsinghua) echo "清华大学" ;;
+        ustc) echo "中科大" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# 通过实际下载测速，输出速度值（KB/s）；失败返回非 0
+speed_probe_url() {
+    local url="$1" timing size rest time code speed
+    timing=$(LC_ALL=C curl -L -sS -o /dev/null --connect-timeout 4 --max-time 10 -w '%{size_download} %{time_total} %{http_code}' "$url" 2>/dev/null || true)
+    size=${timing%% *}
+    rest=${timing#* }
+    time=${rest%% *}
+    code=${rest##* }
+    [[ "$code" == "200" && "$size" =~ ^[0-9]+$ && "$size" -gt 0 ]] || return 1
+    speed=$(LC_ALL=C awk -v s="$size" -v t="$time" 'BEGIN { if (t <= 0) t = 0.001; printf "%.1f", s / t / 1024 }')
+    echo "$speed"
+}
+
+apt_probe_source_text() {
+    local text="$1" uri suite url
+    read -r uri suite < <(awk '$1=="deb" {print $2, $3; exit}' <<< "$text")
+    [[ -n "$uri" && -n "$suite" ]] || return 1
+    url="${uri%/}/dists/${suite}/InRelease"
+    curl -fsSL --connect-timeout 4 --max-time 8 "$url" -o /dev/null 2>/dev/null
+}
+
+apt_snapshot_config() {
+    local dest="$1"
+    tar -czf "$dest" -C / etc/apt
+}
+
+apt_restore_config() {
+    local backup="$1"
+    [[ -s "$backup" ]] || return 1
+    rm -rf /etc/apt
+    tar -xzf "$backup" -C /
+}
+
+apt_apply_source_text() {
+    local text="$1" tmp="" file
+    mkdir -p /etc/apt/sources.list.d /etc/apt/apt.conf.d
+    # 仅停用 Debian/Ubuntu 自带的 deb822 主源文件；第三方仓库文件一律保留。
+    for file in /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/ubuntu.sources; do
+        if [[ -f "$file" ]] && grep -Eqi '(deb\.debian\.org|security\.debian\.org|archive\.ubuntu\.com|security\.ubuntu\.com)' "$file"; then
+            mv "$file" "${file}.txrui-disabled"
+        fi
+    done
+    tmp=$(mktemp)
+    # 保留 sources.list 中非发行版基础仓库行（例如用户自定义/第三方仓库）。
+    if [[ -f /etc/apt/sources.list ]]; then
+        awk '
+            /^[[:space:]]*#/ || /^[[:space:]]*$/ {print; next}
+            $1=="deb" || $1=="deb-src" {
+                if ($2 ~ /(debian\.org|ubuntu\.com|mirrors\.aliyun\.com\/(debian|ubuntu)|mirrors\.tencent\.com\/(debian|ubuntu)|repo\.huaweicloud\.com\/(debian|ubuntu)|mirrors\.tuna\.tsinghua\.edu\.cn\/(debian|ubuntu)|mirrors\.ustc\.edu\.cn\/(debian|ubuntu)|archive\.debian\.org|old-releases\.ubuntu\.com)/) next
+            }
+            {print}
+        ' /etc/apt/sources.list > "$tmp"
+    fi
+    printf '\n%s\n' "$text" >> "$tmp"
+    install -m 0644 "$tmp" /etc/apt/sources.list
+    rm -f "$tmp"
+    cat > /etc/apt/apt.conf.d/99txrui-retries <<'EOF'
+Acquire::Retries "3";
+Acquire::http::Timeout "15";
+Acquire::https::Timeout "15";
+EOF
+}
+
+write_apt_sources() {
+    local distro="$1" version="$2" requested="$3"
+    local backup="/root/apt_backup_$(date +%Y%m%d_%H%M%S)_$$.tar.gz"
+    local candidates=() scored=() mirror text result rc=0
+    apt_snapshot_config "$backup" || { error "备份 /etc/apt 失败，已取消修改"; return 1; }
+    ok "APT 配置已备份：$backup"
+
+    if [[ "$requested" == "auto" ]]; then
+        # 对每个镜像站的 InRelease 文件进行实际下载测速，再按速度从快到慢尝试。
+        local scored=() speed mirror_name
+        info "正在对镜像源进行自动测速，请稍候..."
+        for mirror in aliyun tencent huawei tsinghua ustc official; do
+            text=$(apt_sources_for_mirror "$distro" "$version" "$mirror" 2>/dev/null) || continue
+            local uri suite url
+            read -r uri suite < <(awk '$1=="deb" {print $2, $3; exit}' <<< "$text")
+            [[ -n "$uri" && -n "$suite" ]] || continue
+            url="${uri%/}/dists/${suite}/InRelease"
+            mirror_name=$(mirror_display_name "$mirror")
+            if speed=$(speed_probe_url "$url"); then
+                printf "  %-10s %10s KB/s\n" "$mirror_name" "$speed"
+                scored+=("$(LC_ALL=C printf '%012.4f' "$speed") $mirror")
+            else
+                printf "  %-10s %10s\n" "$mirror_name" "不可用"
+            fi
+        done
+        if [[ ${#scored[@]} -eq 0 ]]; then
+            warn "测速未发现可用镜像，将尝试官方源"
+            candidates=(official)
+        else
+            local line
+            while IFS= read -r line; do candidates+=("${line##* }"); done < <(printf '%s\n' "${scored[@]}" | LC_ALL=C sort -rn)
+            info "测速完成，按速度从快到慢依次尝试：${candidates[*]}"
+            info "自动选择首选镜像：$(mirror_display_name "${candidates[0]}")"
+        fi
+    else
+        candidates=("$requested")
+    fi
+
+    for mirror in "${candidates[@]}"; do
+        # 每次尝试前恢复初始配置，避免失败尝试留下重复源或半成品配置。
+        apt_restore_config "$backup" || { error "无法恢复 APT 初始配置"; return 1; }
+        text=$(apt_sources_for_mirror "$distro" "$version" "$mirror") || continue
+        if [[ "$requested" != "auto" ]] && ! apt_probe_source_text "$text"; then
+            warn "$mirror 镜像未通过 InRelease 检测，继续尝试/回滚"
+            continue
+        fi
+        info "正在应用 $mirror 镜像源..."
+        apt_apply_source_text "$text" || { rc=1; continue; }
+        if apt_update; then
+            ok "APT 软件源切换成功：$mirror"
+            return 0
+        fi
+        warn "$mirror 镜像更新失败，尝试下一个镜像"
+        rc=1
+    done
+
+    apt_restore_config "$backup" || error "APT 配置回滚失败，请使用备份恢复：$backup"
+    error "所有候选镜像均不可用，已尝试恢复原始 APT 配置"
+    return 1
+}
+
+# Debian/Ubuntu 官方源（兼容旧调用接口）
+debian_official_sources() {
+    apt_sources_for_mirror "$1" "$2" official
 }
 
 # CentOS/RHEL/AlmaLinux/Rocky Linux 官方源
@@ -879,8 +1084,11 @@ EOF
 
 # 阿里云镜像源
 aliyun_sources() {
-    local distro=$1
-    local ver=$2
+    local distro="$1" ver="$2"
+    if [[ "$distro" == "debian" || "$distro" == "ubuntu" ]]; then
+        apt_sources_for_mirror "$distro" "$ver" aliyun
+        return $?
+    fi
 
     if [[ "$distro" == "debian" ]]; then
         if [[ "$ver" == "11" ]]; then
@@ -981,8 +1189,11 @@ EOF
 
 # 腾讯云镜像源
 tencent_sources() {
-    local distro=$1
-    local ver=$2
+    local distro="$1" ver="$2"
+    if [[ "$distro" == "debian" || "$distro" == "ubuntu" ]]; then
+        apt_sources_for_mirror "$distro" "$ver" tencent
+        return $?
+    fi
 
     if [[ "$distro" == "debian" || "$distro" == "ubuntu" ]]; then
         aliyun_sources "$distro" "$ver" | sed 's|mirrors.aliyun.com|mirrors.tencent.com|g'
@@ -995,8 +1206,11 @@ tencent_sources() {
 
 # 华为云镜像源
 huawei_sources() {
-    local distro=$1
-    local ver=$2
+    local distro="$1" ver="$2"
+    if [[ "$distro" == "debian" || "$distro" == "ubuntu" ]]; then
+        apt_sources_for_mirror "$distro" "$ver" huawei
+        return $?
+    fi
 
     if [[ "$distro" == "debian" || "$distro" == "ubuntu" ]]; then
         aliyun_sources "$distro" "$ver" | sed 's|mirrors.aliyun.com|repo.huaweicloud.com|g'
@@ -1006,6 +1220,11 @@ huawei_sources() {
         aliyun_sources "$distro" "$ver" | sed 's|mirrors.aliyun.com|repo.huaweicloud.com|g'
     fi
 }
+
+
+# 清华大学 / 中国科学技术大学镜像（Debian/Ubuntu APT）
+tsinghua_sources() { apt_sources_for_mirror "$1" "$2" tsinghua; }
+ustc_sources() { apt_sources_for_mirror "$1" "$2" ustc; }
 
 # 通用备份功能
 backup_sources() {
@@ -1152,6 +1371,54 @@ import_gpg_keys() {
     fi
 }
 
+# 生成指定镜像的 YUM/DNF 仓库配置内容（不带 txrui- 前缀）
+yum_repo_text_for_mirror() {
+    local distro="$1" version="$2" mirror="$3"
+    case "$mirror" in
+        official)
+            if [[ "$distro" == "fedora" ]]; then
+                fedora_official_sources "$version"
+            else
+                rhel_official_sources "$distro" "$version"
+            fi
+            ;;
+        aliyun) aliyun_sources "$distro" "$version" ;;
+        tencent) tencent_sources "$distro" "$version" ;;
+        huawei) huawei_sources "$distro" "$version" ;;
+        *) return 1 ;;
+    esac
+}
+
+# 自动测速并选择最快的 YUM/DNF 镜像源，结果输出镜像名
+select_best_yum_mirror() {
+    local distro="$1" version="$2" arch mirror text url speed name line
+    local scored=() candidates=()
+    arch=$(uname -m)
+    info "正在对镜像源进行自动测速，请稍候..." >&2
+    for mirror in aliyun tencent huawei official; do
+        text=$(yum_repo_text_for_mirror "$distro" "$version" "$mirror" 2>/dev/null || true)
+        [[ -n "$text" ]] || continue
+        url=$(grep -m1 -E '^baseurl=' <<< "$text" | cut -d= -f2- | sed "s|\$releasever|$version|g; s|\$basearch|$arch|g; s|\$arch|$arch|g") || true
+        [[ "$url" == http* ]] || continue
+        [[ "$url" == */ ]] || url="${url}/"
+        url="${url}repodata/repomd.xml"
+        name=$(mirror_display_name "$mirror")
+        if speed=$(speed_probe_url "$url"); then
+            printf "  %-10s %10s KB/s\n" "$name" "$speed" >&2
+            scored+=("$(LC_ALL=C printf '%012.4f' "$speed") $mirror")
+        else
+            printf "  %-10s %10s\n" "$name" "不可用" >&2
+        fi
+    done
+    if [[ ${#scored[@]} -eq 0 ]]; then
+        error "测速未发现可用的 YUM/DNF 镜像源" >&2
+        return 1
+    fi
+    while IFS= read -r line; do candidates+=("${line##* }"); done < <(printf '%s\n' "${scored[@]}" | LC_ALL=C sort -rn)
+    info "测速完成，自动选择镜像：$(mirror_display_name "${candidates[0]}")" >&2
+    echo "${candidates[0]}"
+}
+
 # 写入源配置
 write_sources() {
     local system_info="$1"
@@ -1168,91 +1435,49 @@ write_sources() {
 
     case $pm in
         "apt")
-            # Debian/Ubuntu（安全模式：不删除 /etc/apt 整目录）
-            if [ ! -d "/etc/apt" ]; then
-                error "/etc/apt 目录不存在，无法继续"
-                return 1
-            fi
-
-            # 创建备份
-            local apt_backup="/tmp/etc-apt.backup.$(date +%Y%m%d_%H%M%S).tar.gz"
-            echo "📦 正在创建备份: $apt_backup"
-            if ! sudo tar -czf "$apt_backup" -C / etc/apt 2>/dev/null; then
-                error "备份失败，操作已取消"
-                return 1
-            fi
-            ok "备份已创建: $apt_backup"
-
-            # 安全清理：仅清理源列表，不删除关键目录结构
-            echo "🧹 安全清理旧的 APT 源配置..."
-            sudo mkdir -p /etc/apt/sources.list.d /etc/apt/apt.conf.d /etc/apt/preferences.d /etc/apt/trusted.gpg.d
-            sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -name '*.list' -delete 2>/dev/null || true
-            sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -name '*.sources' -delete 2>/dev/null || true
-
-            echo "📝 写入新的源配置..."
-            case $mirror_type in
-                "official")
-                    debian_official_sources "$distro" "$version" | sudo tee /etc/apt/sources.list >/dev/null
-                    ;;
-                "aliyun")
-                    aliyun_sources "$distro" "$version" | sudo tee /etc/apt/sources.list >/dev/null
-                    ;;
-                "tencent")
-                    tencent_sources "$distro" "$version" | sudo tee /etc/apt/sources.list >/dev/null
-                    ;;
-                "huawei")
-                    huawei_sources "$distro" "$version" | sudo tee /etc/apt/sources.list >/dev/null
-                    ;;
-                *)
-                    error "未知镜像类型: $mirror_type"
-                    return 1
-                    ;;
-            esac
-
-            echo '# 默认apt配置' | sudo tee /etc/apt/apt.conf.d/99custom >/dev/null
-            echo 'Acquire::Retries "3";' | sudo tee -a /etc/apt/apt.conf.d/99custom >/dev/null
-
-            echo "🔧 导入常用 GPG 公钥..."
-            import_gpg_keys "$distro"
-
-            echo "🔄 更新软件包列表..."
-            sudo apt-get update && sudo apt update
+            write_apt_sources "$distro" "$version" "$mirror_type"
+            return $?
             ;;
 
         "dnf"|"yum")
-            # RHEL/CentOS/Fedora/AlmaLinux/Rocky Linux
+            # RHEL/CentOS/Fedora/AlmaLinux/Rocky Linux：只管理本脚本创建的仓库文件。
+            if [[ "$mirror_type" == "auto" ]]; then
+                mirror_type=$(select_best_yum_mirror "$distro" "$version") || return 1
+            fi
             local repo_dir="/etc/yum.repos.d"
-            echo "🧹 备份并清理旧的 repo 文件..."
-            sudo mkdir -p /etc/yum.repos.d.backup 2>/dev/null
-            sudo mv /etc/yum.repos.d/*.repo /etc/yum.repos.d.backup/ 2>/dev/null || true
-
+            local repo_backup="/root/yum_repos_backup_$(date +%Y%m%d_%H%M%S).tar.gz"
+            mkdir -p "$repo_dir"
+            tar -czf "$repo_backup" -C / etc/yum.repos.d || { error "YUM 仓库备份失败"; return 1; }
+            ok "YUM 仓库已备份：$repo_backup"
+            # 仅清理本脚本上次生成的文件，绝不批量移动/删除第三方 .repo。
+            find "$repo_dir" -maxdepth 1 -type f -name 'txrui-*.repo' -delete
             echo "📝 写入新的源配置..."
+            local repo_file="$repo_dir/txrui-${mirror_type}.repo"
             case $mirror_type in
                 "official")
                     if [[ "$distro" == "fedora" ]]; then
-                        fedora_official_sources "$version" | sudo tee /etc/yum.repos.d/fedora-official.repo >/dev/null
+                        fedora_official_sources "$version" | sed -E 's/^\[([^]]+)\]/[txrui-\1]/' > "$repo_file"
                     else
-                        rhel_official_sources "$distro" "$version" | sudo tee /etc/yum.repos.d/$distro-official.repo >/dev/null
+                        rhel_official_sources "$distro" "$version" | sed -E 's/^\[([^]]+)\]/[txrui-\1]/' > "$repo_file"
                     fi
                     ;;
                 "aliyun")
-                    aliyun_sources "$distro" "$version" | sudo tee /etc/yum.repos.d/aliyun.repo >/dev/null
+                    aliyun_sources "$distro" "$version" | sed -E 's/^\[([^]]+)\]/[txrui-\1]/' > "$repo_file"
                     ;;
                 "tencent")
-                    tencent_sources "$distro" "$version" | sudo tee /etc/yum.repos.d/tencent.repo >/dev/null
+                    tencent_sources "$distro" "$version" | sed -E 's/^\[([^]]+)\]/[txrui-\1]/' > "$repo_file"
                     ;;
                 "huawei")
-                    huawei_sources "$distro" "$version" | sudo tee /etc/yum.repos.d/huawei.repo >/dev/null
+                    huawei_sources "$distro" "$version" | sed -E 's/^\[([^]]+)\]/[txrui-\1]/' > "$repo_file"
                     ;;
                 *)
                     error "未知镜像类型: $mirror_type"
                     return 1
                     ;;
             esac
-
             echo "🔄 清理并更新软件包缓存..."
-            sudo $pm clean all
-            sudo $pm makecache
+            "$pm" clean all
+            "$pm" makecache
             ;;
 
         "zypper")
@@ -1311,92 +1536,85 @@ manage_sources_menu() {
   while true; do
     clear
     print_menu_header "通用镜像源管理工具"
-
-    # 检测系统信息
-    local system_info=$(detect_system)
-    local distro=$(echo $system_info | cut -d: -f1)
-    local version=$(echo $system_info | cut -d: -f2)
-    local pretty_name=$(echo $system_info | cut -d: -f3)
-    local pm=$(get_package_manager)
-
+    local system_info distro version pretty_name pm
+    system_info=$(detect_system)
+    distro=$(echo "$system_info" | cut -d: -f1)
+    version=$(echo "$system_info" | cut -d: -f2)
+    pretty_name=$(echo "$system_info" | cut -d: -f3-)
+    pm=$(get_package_manager)
     echo -e "${BOLD_CYAN}📦 当前系统：${BOLD_WHITE}$pretty_name${NC}"
     echo -e "${BOLD_CYAN}🔧 包管理器：${BOLD_GREEN}$pm${NC}"
     echo ""
-
-    # 显示支持的镜像源选项（根据系统类型）
-    echo -e "${BOLD_YELLOW}请选择操作：${NC}"
     print_option_pair "1" "备份当前配置" "2" "恢复配置备份"
-
-    case $pm in
-        "apt")
-            print_option_pair "3" "使用 官方源" "4" "使用 阿里云源"
-            print_option_pair "5" "使用 腾讯云源" "6" "使用 华为云源"
-            ;;
-        "dnf"|"yum")
-            print_option_pair "3" "使用 官方源" "4" "使用 阿里云源"
-            print_option_pair "5" "使用 腾讯云源" "6" "使用 华为云源"
-            ;;
-        "zypper")
-            print_option_pair "3" "使用 官方源" "4" "使用 阿里云源"
-            ;;
-        "pacman")
-            print_option "3" "使用 官方源"
-            ;;
-        *)
-            error "不支持的包管理器: $pm"
-            pause
-            break
-            ;;
-    esac
-
+    if [[ "$pm" == "apt" ]]; then
+        print_option_pair "3" "官方源" "4" "阿里云源"
+        print_option_pair "5" "腾讯云源" "6" "华为云源"
+        print_option_pair "7" "自动测速 自动选择源" "8" "清华大学源"
+        print_option_pair "9" "中科大源" "10" "更新软件包列表"
+    else
+        case "$pm" in
+            dnf|yum)
+                print_option_pair "3" "官方源" "4" "阿里云源"
+                print_option_pair "5" "腾讯云源" "6" "华为云源"
+                print_option_pair "7" "自动测速 自动选择源" "8" "更新软件包列表"
+                ;;
+            zypper)
+                print_option_pair "3" "官方源" "4" "阿里云源"
+                print_option "7" "更新软件包列表"
+                ;;
+            pacman)
+                print_option "3" "官方源"
+                print_option "7" "更新软件包列表"
+                ;;
+            *) error "不支持的包管理器: $pm"; pause; return 1 ;;
+        esac
+    fi
     echo ""
-    print_option_pair "7" "更新软件包列表" "0" "返回上级菜单"
+    if [[ "$pm" == "apt" ]]; then
+        print_option "0" "返回上级菜单"
+    else
+        print_option "0" "返回上级菜单"
+    fi
     print_option "99" "退出脚本"
     print_separator
-    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
-    read -r choice
-
-    case $choice in
-      1) backup_sources "$system_info"; pause ;;
-      2) restore_backup; pause ;;
-      3) write_sources "$system_info" "official"; pause ;;
-      4)
-        if [[ "$pm" == "apt" || "$pm" == "dnf" || "$pm" == "yum" ]]; then
-          write_sources "$system_info" "aliyun"; pause
-        else
-          error "此镜像源不适用于当前系统"; pause
-        fi
-        ;;
-      5)
-        if [[ "$pm" == "apt" || "$pm" == "dnf" || "$pm" == "yum" ]]; then
-          write_sources "$system_info" "tencent"; pause
-        else
-          error "此镜像源不适用于当前系统"; pause
-        fi
-        ;;
-      6)
-        if [[ "$pm" == "apt" || "$pm" == "dnf" || "$pm" == "yum" ]]; then
-          write_sources "$system_info" "huawei"; pause
-        else
-          error "此镜像源不适用于当前系统"; pause
-        fi
-        ;;
-      7)
-        case $pm in
-          "apt") info "正在更新 apt 源..."; sudo apt-get update && sudo apt update ;;
-          "dnf") info "正在更新 dnf 缓存..."; sudo dnf makecache ;;
-          "yum") info "正在更新 yum 缓存..."; sudo yum makecache ;;
-          "zypper") info "正在刷新 zypper 仓库..."; sudo zypper refresh ;;
-          "pacman") info "正在更新 pacman 数据库..."; sudo pacman -Sy ;;
-        esac
-        success "更新完成"
-        pause
-        ;;
-      0) break ;;
-      99) exit 0 ;;
-      *) warn "无效选项，请重新输入"; pause ;;
+    read -rp "请输入选项: " choice
+    case "$choice" in
+        1) backup_sources "$system_info"; pause ;;
+        2) restore_backup; pause ;;
+        3) write_sources "$system_info" official; pause ;;
+        4|5|6)
+            case "$choice" in 4) mirror=aliyun ;; 5) mirror=tencent ;; 6) mirror=huawei ;; esac
+            write_sources "$system_info" "$mirror"; pause ;;
+        7)
+            case "$pm" in
+                apt|dnf|yum) write_sources "$system_info" auto; pause ;;
+                *) update_package_indexes; pause ;;
+            esac ;;
+        8)
+            case "$pm" in
+                apt) write_sources "$system_info" tsinghua; pause ;;
+                dnf|yum) update_package_indexes; pause ;;
+            esac ;;
+        9) [[ "$pm" == "apt" ]] && write_sources "$system_info" ustc; pause ;;
+        10) [[ "$pm" == "apt" ]] && apt_update; pause ;;
+        0) break ;;
+        99) exit 0 ;;
+        *) warn "无效选项，请重新输入"; pause ;;
     esac
   done
+}
+
+
+# 统一更新软件包索引/缓存（非 APT 系统）
+update_package_indexes() {
+    case "$(get_package_manager)" in
+        apt) apt_update ;;
+        dnf) dnf makecache ;;
+        yum) yum makecache ;;
+        zypper) zypper refresh ;;
+        pacman) pacman -Sy ;;
+        *) error "无法识别包管理器"; return 1 ;;
+    esac
 }
 
 # ---------- BBR 管理 ----------
@@ -1628,7 +1846,7 @@ get_network_info() {
           else
             echo "   └─ 🌍 公网IPv4: $ipv4"
           fi
-          ((count++))
+          count=$((count + 1))
         done
       fi
 
@@ -1642,7 +1860,7 @@ get_network_info() {
           else
             echo "   └─ 🌍 公网IPv6: $ipv6"
           fi
-          ((count++))
+          count=$((count + 1))
         done
       fi
 
@@ -1745,6 +1963,13 @@ get_network_info() {
 clean_system() {
   clear
   print_menu_header "一键清理系统缓存和垃圾文件"
+  warn "此操作将清理 APT 缓存、系统日志、临时文件、用户缓存以及未使用的 Docker 资源等"
+  read -rp "确定要继续执行系统清理吗? (y/N): " clean_confirm
+  if [[ ! "$clean_confirm" =~ ^[Yy]$ ]]; then
+    info "操作已取消"
+    pause
+    return
+  fi
 
   local total_cleaned=0
 
@@ -2263,7 +2488,7 @@ check_and_install_locale() {
     if [ -n "$packages" ]; then
       echo "正在更新软件包列表并安装语言包: $packages"
       # 安全执行命令：先更新，再安装，不使用eval
-      if sudo apt update && sudo apt install -y $packages; then
+      if apt_update && apt_install $packages; then
         success "语言包安装成功"
         # 重新生成locale
         sudo locale-gen "$target_lang" 2>/dev/null || true
@@ -2569,17 +2794,17 @@ install_qbittorrent() {
     fi
 
     info "更新系统..."
-    apt update
-    apt upgrade -y
-    apt install -y software-properties-common wget nano curl gnupg lsb-release
+    apt_update
+    apt_upgrade
+    apt_install software-properties-common wget nano curl gnupg lsb-release
 
     info "安装 qBittorrent-nox..."
     if [ -f /etc/lsb-release ]; then
         add-apt-repository ppa:qbittorrent-team/qbittorrent-stable -y
-        apt update
+        apt_update
     fi
 
-    if ! apt install -y qbittorrent-nox; then
+    if ! apt_install qbittorrent-nox; then
         error "qBittorrent-nox 安装失败"
         pause
         set -e
@@ -2640,6 +2865,44 @@ EOF
     set -e
 }
 
+# ---------- 统一 APT 操作接口 ----------
+apt_update() {
+    if ! command -v apt-get >/dev/null 2>&1; then
+        error "当前系统没有 apt-get"
+        return 1
+    fi
+    DEBIAN_FRONTEND=noninteractive apt-get update
+}
+
+apt_install() {
+    if ! command -v apt-get >/dev/null 2>&1; then
+        error "当前系统没有 apt-get"
+        return 1
+    fi
+    if DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"; then
+        return 0
+    fi
+    warn "软件包安装失败，可能是索引过期或镜像 404；尝试刷新索引后重试一次"
+    if apt_update; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+        return $?
+    fi
+    # 当前源刷新失败时，自动备份并测速切换到可用镜像，再尝试安装。
+    local system_info distro version
+    system_info=$(detect_system)
+    distro=$(echo "$system_info" | cut -d: -f1)
+    version=$(echo "$system_info" | cut -d: -f2)
+    if [[ "$distro" == debian || "$distro" == ubuntu ]] && write_apt_sources "$distro" "$version" auto; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+        return $?
+    fi
+    return 1
+}
+
+apt_upgrade() {
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y "$@"
+}
+
 # ---------- 系统环境检查 ----------
 check_system() {
     # 检查是否为 root 用户
@@ -2662,7 +2925,7 @@ check_system() {
         warn "缺少必要的工具: ${missing_tools[*]}"
         info "正在尝试自动安装..."
         if command -v apt &> /dev/null; then
-            apt update && apt install -y "${missing_tools[@]}"
+            apt_update && apt_install "${missing_tools[@]}"
         elif command -v yum &> /dev/null; then
             yum install -y "${missing_tools[@]}"
         else
@@ -2670,6 +2933,230 @@ check_system() {
             exit 1
         fi
     fi
+}
+
+# ---------- 系统管理 ----------
+system_management_menu() {
+  while true; do
+    clear
+    print_menu_header "系统管理"
+    print_option "1" "防火墙管理"
+    print_option "2" "修改系统时区"
+    print_option "3" "修改主机名"
+    print_option "4" "修改 Host"
+    print_option "5" "切换系统语言"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r sys_choice
+    case $sys_choice in
+      1) manage_firewall ;;
+      2) change_timezone ;;
+      3) change_hostname ;;
+      4) edit_hosts ;;
+      5) change_language ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
+}
+
+# ---------- 基础工具 ----------
+basic_tools_menu() {
+  while true; do
+    clear
+    print_menu_header "基础工具"
+    print_option "1" "安装基础工具包（自动识别系统）"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r tools_choice
+    case $tools_choice in
+      1)
+        if command -v apt >/dev/null 2>&1; then
+          install_apt_tools
+        elif command -v yum >/dev/null 2>&1; then
+          install_yum_tools
+        else
+          error "未识别到 apt 或 yum 包管理器"
+          pause
+        fi
+        ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
+}
+
+# ---------- 安装面板 ----------
+panels_menu() {
+  while true; do
+    clear
+    print_menu_header "安装面板"
+    print_option "1" "3x-ui面板"
+    print_option "2" "h-ui面板"
+    print_option "3" "s-ui面板"
+    print_option "4" "CasaOS面板"
+    print_option "5" "DPanel面板"
+    print_option "6" "哪吒面板"
+    print_option "7" "MCSManager"
+    print_option "8" "宝塔面板"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r panel_choice
+    case $panel_choice in
+      1) install_3xui ;;
+      2) install_hui ;;
+      3) install_sui ;;
+      4) casaos_panel ;;
+      5) install_dpanel ;;
+      6) install_nezha ;;
+      7) install_mcsmanager ;;
+      8) install_bt_panel ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
+}
+
+# ---------- 安装应用 ----------
+apps_menu() {
+  while true; do
+    clear
+    print_menu_header "安装应用"
+    print_option "1" "默认版 QB"
+    print_option "2" "自选版本 QB"
+    print_option "3" "安装Rclone"
+    print_option "4" "NFS客户端"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r app_choice
+    case $app_choice in
+      1) install_qbittorrent ;;
+      2) install_qbittorrent_custom ;;
+      3) install_rclone ;;
+      4) install_nfs_client ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
+}
+
+# ---------- 系统与安全工具 ----------
+security_tools_menu() {
+  while true; do
+    clear
+    print_menu_header "系统与安全工具"
+    print_option "1" "SSH密钥管理"
+    print_option "2" "DNS配置"
+    print_option "3" "NTP时间同步"
+    print_option "4" "SSH端口修改"
+    print_option "5" "Python管理"
+    print_option "6" "Docker管理"
+    print_option "7" "SSL证书助手"
+    print_option "8" "ICMP响应控制"
+    print_option "9" "网络诊断"
+    print_option "10" "数据库管理"
+    print_option "11" "Fail2Ban 管理"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r sec_choice
+    case $sec_choice in
+      1) ssh_key_management ;;
+      2) dns_management ;;
+      3) ntp_sync ;;
+      4) ssh_port_modification ;;
+      5) python_management ;;
+      6) docker_management ;;
+      7) ssl_certificate_helper ;;
+      8) icmp_control ;;
+      9) network_diagnostics ;;
+      10) database_management ;;
+      11) fail2ban_management ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
+}
+
+# ---------- 网络优化与测试 ----------
+network_optimize_menu() {
+  while true; do
+    clear
+    print_menu_header "网络优化与测试"
+    print_option "1" "GitHub加速"
+    print_option "2" "TCPX BBR优化"
+    print_option "3" "BBR优化脚本"
+    print_option "4" "三网回程延迟"
+    print_option "5" "三网回程线路"
+    print_option "6" "三网测速"
+    print_option "7" "IP质量检测"
+    print_option "8" "流媒体测试"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r net_choice
+    case $net_choice in
+      1) github_acceleration ;;
+      2) install_tcpx_bbr ;;
+      3) install_bbr_optimize ;;
+      4) test_besttrace ;;
+      5) test_mtr_trace ;;
+      6) test_superspeed ;;
+      7) test_ip_quality ;;
+      8) streaming_test ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
+}
+
+# ---------- 磁盘管理、共享与文件工具 ----------
+disk_share_tools_menu() {
+  while true; do
+    clear
+    print_menu_header "磁盘管理、共享与文件工具"
+    print_option "1" "目录占用"
+    print_option "2" "SMB共享管理"
+    print_option "3" "硬盘管理"
+    print_option "4" "端口转发"
+    print_separator
+    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
+    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
+    print_separator
+    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
+    read -r disk_choice
+    case $disk_choice in
+      1) show_directory_usage ;;
+      2) samba_share_menu ;;
+      3) disk_management_menu ;;
+      4) install_natcfg ;;
+      0) return ;;
+      99) exit 0 ;;
+      *) warn "无效选项"; pause ;;
+    esac
+  done
 }
 
 # ---------- 主菜单 ----------
@@ -2721,32 +3208,20 @@ while true; do
     echo -e "${BOLD_CYAN}║${NC} ${CYAN}系统配置：${BOLD_GREEN}$CPU_CORES核${NC}  ${BOLD_BLUE}$MEM_TOTAL内存${NC}  ${BOLD_MAGENTA}$DISK_TOTAL存储${NC}  ${BOLD_YELLOW}$SWAP_TOTAL虚拟内存${NC} ${BOLD_CYAN}║${NC}"
     echo -e "${BOLD_CYAN}╚═══════════════════════════════════════════════════════════════════════════════╝${NC}"
     echo ""
-    print_section "系统优化与维护"
-    print_option_quad "1" "虚拟内存管理" "2" "镜像源管理" "7" "系统清理" "8" "系统管理"
-    print_option_quad "39" "修改Swappiness" "40" "apt基础工具" "41" "yum基础工具" "55" "用户管理"
+    print_section "系统维护"
+    print_option_pair "1" "虚拟内存管理" "2" "镜像源管理"
+    print_option_pair "3" "系统清理" "4" "系统管理"
+    print_option_pair "5" "基础工具" "6" "用户管理"
     echo ""
-    print_section "应用与面板"
-    print_option_quad "3" "流媒体测试" "4" "宝塔面板" "5" "DPanel面板" "6" "服务器信息"
-    print_option_quad "23" "CasaOS面板" "26" "哪吒面板" "27" "3x-ui面板" "28" "h-ui面板"
-    print_option_quad "29" "s-ui面板" "30" "MCSManager" "9" "默认版QB" "10" "自选版本QB"
+    print_section "应用安装"
+    print_option_pair "7" "安装面板" "8" "安装应用"
     echo ""
-    print_section "系统与安全工具"
-    print_option_quad "11" "SSH密钥管理" "12" "网络诊断" "13" "DNS配置" "14" "Docker管理"
-    print_option_quad "15" "数据库管理" "16" "Python管理" "17" "Fail2Ban" "18" "SSL证书助手"
-    print_option_quad "20" "SSH端口修改" "21" "ICMP响应控制" "22" "NTP时间同步" "42" "关闭宝塔SSL"
+    print_section "系统信息与安全"
+    print_option_pair "9" "服务器信息" "10" "系统与安全工具"
+    print_option_pair "11" "网络优化与测试" "12" "磁盘管理共享与文件工具"
     echo ""
-    print_section "网络优化与测试"
-    print_option_quad "19" "GitHub加速" "24" "TCPX BBR优化" "25" "BBR优化脚本" "31" "三网回程延迟"
-    print_option_quad "32" "三网回程线路" "33" "三网测速" "34" "IP质量检测" "-" ""
-    echo ""
-    print_section "磁盘、共享与文件工具"
-    print_option_quad "35" "安装Rclone" "37" "NFS客户端" "38" "目录占用" "53" "SMB共享管理"
-    print_option_quad "54" "硬盘管理" "36" "端口转发" "-" "" "-" ""
-    echo ""
-    print_section "群晖与 PVE"
-    print_option_quad "43" "群晖状态" "44" "群晖硬盘温度" "45" "群晖目录权限" "46" "群晖修改root密码"
-    print_option_quad "47" "群晖数据块32768" "48" "恢复数据块4096" "49" "群晖超级权限" "50" "PVE一键命令"
-    print_option_quad "51" "PVE磁盘目录" "52" "DD重装系统" "-" "" "-" ""
+    print_section "系统重装"
+    print_option "13" "DD重装系统"
     echo ""
     print_separator
     echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
@@ -2757,92 +3232,17 @@ while true; do
     case "$choice" in
       1) manage_swap_menu ;;
       2) manage_sources_menu ;;
-      3) streaming_test ;;
-      4) install_bt_panel ;;
-      5) install_dpanel ;;
-      6) system_info ;;
-      7) clean_system ;;
-      8)
-  while true; do
-    clear
-    print_menu_header "系统管理"
-    print_option "1" "防火墙管理"
-    print_option "2" "修改系统时区"
-    print_option "3" "修改主机名"
-    print_option "4" "修改 Host"
-    print_option "5" "切换系统语言"
-    print_separator
-    echo -e "  ${BOLD_RED}0)${NC} ${RED}返回上级菜单${NC}"
-    echo -e "  ${BOLD_RED}99)${NC} ${RED}退出脚本${NC}"
-    print_separator
-    echo -ne "${BOLD_MAGENTA}请输入选项: ${NC}"
-    read -r sys_choice
-    case $sys_choice in
-      1) manage_firewall ;;
-      2) change_timezone ;;
-      3) change_hostname ;;
-      4) edit_hosts ;;
-      5) change_language ;;
-      0) break ;;
-      99) exit 0 ;;
-      *) echo "❗ 无效选项"; read -p "按回车继续..." ;;
-    esac
-  done
-  ;;
-      9)
-        info "开始安装 qBittorrent-nox..."
-        # 调用函数或直接插入完整脚本
-        install_qbittorrent
-  ;;
-      10)
-        info "开始自定义安装 qBittorrent..."
-        install_qbittorrent_custom
-        ;;
-      11) ssh_key_management ;;
-      12) network_diagnostics ;;
-      13) dns_management ;;
-      14) docker_management ;;
-      15) database_management ;;
-      16) python_management ;;
-      17) fail2ban_management ;;
-      18) ssl_certificate_helper ;;
-      19) github_acceleration ;;
-      20) ssh_port_modification ;;
-      21) icmp_control ;;
-      22) ntp_sync ;;
-      23) casaos_panel ;;
-      24) install_tcpx_bbr ;;
-      25) install_bbr_optimize ;;
-      26) install_nezha ;;
-      27) install_3xui ;;
-      28) install_hui ;;
-      29) install_sui ;;
-      30) install_mcsmanager ;;
-      31) test_besttrace ;;
-      32) test_mtr_trace ;;
-      33) test_superspeed ;;
-      34) test_ip_quality ;;
-      35) install_rclone ;;
-      36) install_natcfg ;;
-      37) install_nfs_client ;;
-      38) show_directory_usage ;;
-      39) modify_swappiness ;;
-      40) install_apt_tools ;;
-      41) install_yum_tools ;;
-      42) disable_bt_ssl ;;
-      43) synology_status ;;
-      44) synology_disk_temp ;;
-      45) synology_dir_permissions ;;
-      46) synology_change_root_pwd ;;
-      47) synology_set_stripe_32768 ;;
-      48) synology_set_stripe_4096 ;;
-      49) synology_super_permission ;;
-      50) install_pve_source ;;
-      51) enter_pve_images ;;
-      52) dd_reinstall ;;
-      53) samba_share_menu ;;
-      54) disk_management_menu ;;
-      55) user_management_menu ;;
+      3) clean_system ;;
+      4) system_management_menu ;;
+      5) basic_tools_menu ;;
+      6) user_management_menu ;;
+      7) panels_menu ;;
+      8) apps_menu ;;
+      9) system_info ;;
+      10) security_tools_menu ;;
+      11) network_optimize_menu ;;
+      12) disk_share_tools_menu ;;
+      13) dd_reinstall ;;
       0) ok "返回上级菜单"; return ;;
       99) ok "退出脚本"; exit 0 ;;
       *) warn "无效选项"; sleep 1 ;;
@@ -3323,12 +3723,12 @@ docker_management() {
         else
           # 修复：增加 Fedora / openSUSE / Arch 的安装支持
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y apt-transport-https ca-certificates curl gnupg lsb-release
+            apt_update
+            apt_install apt-transport-https ca-certificates curl gnupg lsb-release
             curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
             echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/debian $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
-            apt update
-            apt install -y docker-ce docker-ce-cli containerd.io
+            apt_update
+            apt_install docker-ce docker-ce-cli containerd.io
           elif [ -f /etc/redhat-release ]; then
             yum install -y yum-utils
             yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
@@ -3502,8 +3902,8 @@ database_management() {
           echo "MySQL 已安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y mysql-server
+            apt_update
+            apt_install mysql-server
             # 注意：Debian 12+ 默认安装的是 MariaDB（MySQL 的兼容替代品），接口完全兼容
             echo "ℹ️  注意：Debian 12+ 系统将安装 MariaDB（MySQL 兼容替代品），接口完全兼容"
           elif [ -f /etc/redhat-release ]; then
@@ -3522,8 +3922,8 @@ database_management() {
           echo "PostgreSQL 已安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y postgresql postgresql-contrib
+            apt_update
+            apt_install postgresql postgresql-contrib
           elif [ -f /etc/redhat-release ]; then
             yum install -y postgresql-server postgresql-contrib
             postgresql-setup initdb 2>/dev/null || true
@@ -3708,8 +4108,8 @@ python_management() {
           echo "Python3 已经安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y python3 python3-dev python3-pip
+            apt_update
+            apt_install python3 python3-dev python3-pip
           elif [ -f /etc/redhat-release ]; then
             yum install -y python3 python3-devel python3-pip
           fi
@@ -3723,8 +4123,8 @@ python_management() {
           echo "Python2 已经安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y python2 python2-dev python-pip
+            apt_update
+            apt_install python2 python2-dev python-pip
           elif [ -f /etc/redhat-release ]; then
             yum install -y python2 python2-devel python-pip
           fi
@@ -3736,8 +4136,8 @@ python_management() {
         echo "升级 Python3..."
         if command -v python3 &> /dev/null; then
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y python3 python3-dev --only-upgrade
+            apt_update
+            apt_install python3 python3-dev --only-upgrade
           elif [ -f /etc/redhat-release ]; then
             yum update -y python3 python3-devel
           fi
@@ -3771,8 +4171,8 @@ python_management() {
           echo "pip3 已经安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y python3-pip
+            apt_update
+            apt_install python3-pip
           elif [ -f /etc/redhat-release ]; then
             yum install -y python3-pip
           fi
@@ -3876,8 +4276,8 @@ fail2ban_management() {
           echo "Fail2Ban 已经安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y fail2ban
+            apt_update
+            apt_install fail2ban
           elif [ -f /etc/redhat-release ]; then
             yum install -y fail2ban
           fi
@@ -4010,8 +4410,8 @@ ssl_certificate_helper() {
           echo "Certbot 已经安装"
         else
           if [ -f /etc/debian_version ]; then
-            apt update
-            apt install -y certbot python3-certbot-nginx python3-certbot-apache
+            apt_update
+            apt_install certbot python3-certbot-nginx python3-certbot-apache
           elif [ -f /etc/redhat-release ]; then
             yum install -y certbot python3-certbot-nginx python3-certbot-apache
           fi
@@ -4507,7 +4907,7 @@ ntp_sync() {
       1)
         echo "安装 NTP 服务..."
         if command -v apt &> /dev/null; then
-          apt update && apt install -y ntp ntpdate
+          apt_update && apt_install ntp ntpdate
         elif command -v yum &> /dev/null; then
           yum install -y ntp ntpdate
         fi
@@ -4691,90 +5091,6 @@ casaos_panel() {
   fi
 
   pause
-}
-
-# ---------- 快捷工具菜单 ----------
-quick_tools_menu() {
-  while true; do
-  clear
-  echo "=========================================="
-    echo "         快捷工具菜单"
-  echo "=========================================="
-    echo ""
-    echo "【BBR优化】"
-    echo "1) TCPX BBR优化             2) BBR优化脚本"
-    echo ""
-    echo "【面板安装】"
-    echo "3) 哪吒面板                 4) 3x-ui面板"
-    echo "5) h-ui面板                 6) s-ui面板"
-    echo "7) MCSManager面板"
-    echo ""
-    echo "【网络测试】"
-    echo "8) 三网回程延迟测试         9) 三网回程线路测试"
-    echo "10) 三网测速脚本            11) IP质量检测"
-    echo ""
-    echo "【系统工具】"
-    echo "12) 安装Rclone              13) 端口转发工具"
-    echo "14) 安装NFS客户端           15) 查看目录占用"
-    echo "16) 修改虚拟内存使用率      17) 安装基础工具包（apt）"
-    echo "18) 安装基础工具包（yum）   19) 关闭宝塔面板SSL"
-    echo "30) SMB共享管理（Samba）"
-    echo "31) 硬盘管理（创建/挂载/扩容）"
-    echo ""
-    echo "【群辉工具】"
-    echo "20) 群辉查看状态            21) 群辉查看硬盘温度"
-    echo "22) 群辉查看目录权限        23) 群辉修改root密码"
-    echo "24) 群辉改数据块（32768）   25) 群辉恢复数据块（4096）"
-    echo "26) 群辉超级权限"
-    echo ""
-    echo "【PVE工具】"
-    echo "27) PVE一键命令             28) 进入PVE磁盘目录"
-    echo ""
-    echo "【系统重装】"
-    echo "29) DD重装系统"
-    echo ""
-    echo "0) 返回上级菜单"
-    echo "99) 退出脚本"
-    echo "=========================================="
-    read -rp "请选择: " choice
-    
-    case "$choice" in
-      1) install_tcpx_bbr ;;
-      2) install_bbr_optimize ;;
-      3) install_nezha ;;
-      4) install_3xui ;;
-      5) install_hui ;;
-      6) install_sui ;;
-      7) install_mcsmanager ;;
-      8) test_besttrace ;;
-      9) test_mtr_trace ;;
-      10) test_superspeed ;;
-      11) test_ip_quality ;;
-      12) install_rclone ;;
-      13) install_natcfg ;;
-      14) install_nfs_client ;;
-      15) show_directory_usage ;;
-      16) modify_swappiness ;;
-      17) install_apt_tools ;;
-      18) install_yum_tools ;;
-      19) disable_bt_ssl ;;
-      30) samba_share_menu ;;
-      31) disk_management_menu ;;
-      20) synology_status ;;
-      21) synology_disk_temp ;;
-      22) synology_dir_permissions ;;
-      23) synology_change_root_pwd ;;
-      24) synology_set_stripe_32768 ;;
-      25) synology_set_stripe_4096 ;;
-      26) synology_super_permission ;;
-      27) install_pve_source ;;
-      28) enter_pve_images ;;
-      29) dd_reinstall ;;
-      0) return ;;
-      99) exit 0 ;;
-      *) error "无效选项"; pause ;;
-    esac
-  done
 }
 
 # ---------- BBR优化相关 ----------
@@ -5331,7 +5647,7 @@ samba_install() {
   echo "=========================================="
   local rc=0
   if command -v apt-get >/dev/null 2>&1; then
-    if apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y samba smbclient; then
+    if apt_update && DEBIAN_FRONTEND=noninteractive apt_install samba smbclient; then
       rc=0
     else
       rc=$?
@@ -5424,11 +5740,21 @@ samba_configure_share() {
   local tmp_conf
   tmp_conf=$(mktemp) || { error "无法创建临时配置文件"; pause; return 1; }
   awk -v name="$share_name" '
-    BEGIN { skip=0; section="[" name "]" }
+    BEGIN { skip=0; in_global=0; section="[" name "]" }
     /^[[:space:]]*\[/ {
       if ($0 == section) { skip=1; next }
       skip=0
+      in_global=($0 ~ /^[[:space:]]*\[global\][[:space:]]*$/)
+      print
+      if (in_global) {
+        print "   map to guest = Never"
+        print "   usershare allow guests = no"
+        print "   server min protocol = SMB2"
+        print "   server max protocol = SMB3"
+        next
+      }
     }
+    in_global && /^[[:space:]]*(map to guest|usershare allow guests|server min protocol|server max protocol)[[:space:]]*=/ { next }
     !skip { print }
   ' "$conf" > "$tmp_conf" || { rm -f "$tmp_conf"; error "读取 Samba 配置失败"; pause; return 1; }
   cat >> "$tmp_conf" <<EOF
@@ -5555,7 +5881,7 @@ install_nfs_client() {
   local rc=0
   if command -v apt-get >/dev/null 2>&1; then
     echo "检测到apt包管理器，使用apt安装..."
-    if apt-get update && apt-get install -y nfs-common nfs-kernel-server; then rc=0; else rc=$?; fi
+    if apt_update && apt_install nfs-common nfs-kernel-server; then rc=0; else rc=$?; fi
   elif command -v dnf >/dev/null 2>&1; then
     echo "检测到dnf包管理器，使用dnf安装..."
     if dnf install -y nfs-utils; then rc=0; else rc=$?; fi
@@ -5633,7 +5959,7 @@ install_apt_tools() {
   echo "正在安装: nano wget zip fuse3 tar curl sudo unzip nfs-common nfs-kernel-server libzbar0"
   
   local rc=0
-  if apt-get install -y nano wget zip fuse3 tar curl sudo unzip nfs-common nfs-kernel-server libzbar0; then
+  if apt_install nano wget zip fuse3 tar curl sudo unzip nfs-common nfs-kernel-server libzbar0; then
     rc=0
   else
     rc=$?
@@ -5669,221 +5995,6 @@ install_yum_tools() {
   return "$rc"
 }
 
-disable_bt_ssl() {
-  clear
-  echo "=========================================="
-  echo "         关闭宝塔面板SSL"
-  echo "=========================================="
-  
-  if [ ! -f /www/server/panel/data/ssl.pl ]; then
-    warn "SSL配置文件不存在，可能SSL已关闭或未安装宝塔面板"
-  else
-    rm -f /www/server/panel/data/ssl.pl
-    /etc/init.d/bt restart
-    ok "宝塔面板SSL已关闭"
-  fi
-  pause
-}
-
-# ---------- 群辉工具相关 ----------
-synology_status() {
-  clear
-  echo "=========================================="
-  echo "         群辉查看状态"
-  echo "=========================================="
-  echo "查看磁盘队列深度:"
-  cat /sys/block/sd*/device/queue_depth 2>/dev/null || echo "无法读取磁盘队列深度"
-  echo ""
-  echo "查看RAID状态:"
-  cat /proc/mdstat
-  pause
-}
-
-synology_disk_temp() {
-  clear
-  echo "=========================================="
-  echo "         群辉查看硬盘温度"
-  echo "=========================================="
-  
-  for i in {1..15}; do
-    if [ -e /dev/sata$i ]; then
-      echo "硬盘 sata$i 温度:"
-      smartctl -a /dev/sata$i | grep -i temperature || echo "无法读取温度信息"
-      echo ""
-    fi
-  done
-  pause
-}
-
-synology_dir_permissions() {
-  clear
-  echo "=========================================="
-  echo "         群辉查看目录权限"
-  echo "=========================================="
-  
-  for vol in /volume1 /volume2 /volume3; do
-    if [ -d "$vol" ]; then
-      echo "目录 $vol 权限:"
-      ls -l "$vol"
-      echo ""
-    fi
-  done
-  pause
-}
-
-synology_change_root_pwd() {
-  clear
-  echo "=========================================="
-  echo "         群辉修改root密码"
-  echo "=========================================="
-  warn "此操作将修改群辉系统的root密码"
-  read -sp "请输入新密码: " new_pwd
-  echo ""
-  read -sp "请再次确认密码: " new_pwd2
-  echo ""
-  
-  if [ "$new_pwd" != "$new_pwd2" ]; then
-    error "两次输入的密码不一致"
-    pause
-    return
-  fi
-  
-  if [ -z "$new_pwd" ]; then
-    error "密码不能为空"
-    pause
-    return
-  fi
-  
-  synouser --setpw root "$new_pwd" 2>/dev/null && ok "root密码修改成功" || error "密码修改失败，请确认是否在群辉系统上运行"
-  pause
-}
-
-synology_set_stripe_32768() {
-  clear
-  echo "=========================================="
-  echo "         群辉改数据块（32768）"
-  echo "=========================================="
-  warn "此操作将修改RAID数据块大小，请谨慎操作"
-  read -rp "确定要继续吗? (y/N): " confirm
-  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-    info "操作已取消"
-    pause
-    return
-  fi
-  
-  for md in md{0..8}; do
-    if [ -d /sys/block/$md/md ]; then
-      echo 32768 > /sys/block/$md/md/stripe_cache_size 2>/dev/null && echo "✅ $md 数据块已设置为32768" || echo "❌ $md 设置失败"
-    fi
-  done
-  pause
-}
-
-synology_set_stripe_4096() {
-  clear
-  echo "=========================================="
-  echo "         群辉恢复数据块（4096）"
-  echo "=========================================="
-  warn "此操作将恢复RAID数据块大小为默认值"
-  read -rp "确定要继续吗? (y/N): " confirm
-  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-    info "操作已取消"
-    pause
-    return
-  fi
-  
-  for md in md{0..8}; do
-    if [ -d /sys/block/$md/md ]; then
-      echo 4096 > /sys/block/$md/md/stripe_cache_size 2>/dev/null && echo "✅ $md 数据块已恢复为4096" || echo "❌ $md 恢复失败"
-    fi
-  done
-  pause
-}
-
-synology_super_permission() {
-  clear
-  echo "=========================================="
-  echo "         群辉超级权限"
-  echo "=========================================="
-  warn "此操作将切换到root用户，请谨慎操作"
-  read -rp "确定要切换到root用户吗? (y/N): " confirm
-  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-    info "操作已取消"
-    pause
-    return
-  fi
-  
-  sudo -i
-  pause
-}
-
-# ---------- PVE工具相关 ----------
-install_pve_source() {
-  clear
-  echo "=========================================="
-  echo "         PVE一键命令"
-  echo "=========================================="
-  warn "⚠️  安全警告: 即将下载并执行PVE源配置脚本"
-  echo "脚本来源: https://bbs.x86pi.cn/file/topic/2023-11-28/file/01ac88d7d2b840cb88c15cb5e19d4305b2.gz"
-  echo "此操作将从互联网下载并执行PVE配置脚本，可能会修改系统配置。"
-  read -rp "确定要继续吗? (y/N): " confirm
-  if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-    info "操作已取消"
-    pause
-    return
-  fi
-
-  set +e
-  trap 'set -e' RETURN
-  # 修复：先用 file 命令探测真实类型，避免 .gz 误判
-  local pve_file="/root/pve_source.bin"
-  wget -q -O "$pve_file" 'https://bbs.x86pi.cn/file/topic/2023-11-28/file/01ac88d7d2b840cb88c15cb5e19d4305b2.gz'
-  if [ ! -s "$pve_file" ]; then
-    error "下载失败或文件为空"
-    pause
-    return
-  fi
-  local ftype
-  ftype=$(file -b "$pve_file" 2>/dev/null)
-  if echo "$ftype" | grep -qi "gzip compressed"; then
-    mv "$pve_file" "${pve_file}.gz"
-    gunzip -f "${pve_file}.gz"
-  elif echo "$ftype" | grep -qi "tar archive\|POSIX tar"; then
-    mv "$pve_file" "${pve_file}.tar"
-    tar xvf "${pve_file}.tar" -C /root/
-  elif echo "$ftype" | grep -qi "ASCII text\|executable"; then
-    : # 已经下载好了，可直接执行
-  else
-    warn "未知文件类型: $ftype，尝试直接执行"
-  fi
-  if [ -x /root/pve_source ]; then
-    /root/./pve_source
-  else
-    error "PVE 脚本不存在或不可执行，请检查 /root/pve_source"
-  fi
-  set -e
-  trap - RETURN
-  pause
-}
-
-enter_pve_images() {
-  clear
-  echo "=========================================="
-  echo "         进入PVE磁盘目录"
-  echo "=========================================="
-  echo "PVE磁盘目录: /var/lib/vz/images"
-  
-  if [ -d /var/lib/vz/images ]; then
-    cd /var/lib/vz/images
-    echo "✅ 已切换到 /var/lib/vz/images"
-    echo "当前目录内容:"
-    ls -lh
-  else
-    error "目录不存在，可能未安装PVE"
-  fi
-  pause
-}
-
 # ---------- 系统重装相关 ----------
 dd_reinstall() {
   clear
@@ -5896,7 +6007,7 @@ dd_reinstall() {
   echo ""
   echo "脚本来源: https://raw.githubusercontent.com/bin456789/reinstall/main/reinstall.sh"
   echo "默认系统: Debian 12"
-  echo "默认密码: txrui"
+  echo "默认密码: txrui（支持自定义密码）"
   echo ""
   read -rp "请输入 'YES' 确认继续: " confirm
   
@@ -5915,9 +6026,37 @@ dd_reinstall() {
   fi
   read -ra os_args <<< "$os_version"
   
-  read -rsp "请输入root密码 (默认: txrui): " root_pwd
-  echo
-  root_pwd=${root_pwd:-"txrui"}
+  echo "root密码方式："
+  echo "  1) 使用默认密码 txrui"
+  echo "  2) 自定义密码"
+  read -rp "请选择 [1/2，默认 1]: " pwd_choice
+  pwd_choice=${pwd_choice:-1}
+  case "$pwd_choice" in
+    1)
+      root_pwd="txrui"
+      ;;
+    2)
+      read -rsp "请输入root密码: " root_pwd
+      echo
+      if [[ -z "$root_pwd" ]]; then
+        error "密码不能为空"
+        pause
+        return
+      fi
+      read -rsp "请再次确认root密码: " root_pwd2
+      echo
+      if [[ "$root_pwd" != "$root_pwd2" ]]; then
+        error "两次输入的密码不一致"
+        pause
+        return
+      fi
+      ;;
+    *)
+      error "无效选项"
+      pause
+      return
+      ;;
+  esac
   
   warn "最后确认：即将格式化系统并安装 $os_version"
   read -rp "输入 'CONFIRM' 最终确认: " final_confirm
