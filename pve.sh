@@ -4,10 +4,10 @@
 #==============================================
 #
 # 一键运行命令:
-# curl -fsSL https://github.com/txrui/Txrui_script/raw/refs/heads/main/pve.sh | sudo bash
+# curl -fsSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/pve.sh | sudo bash
 #
 # 或手动下载:
-# wget -O txrui.sh https://github.com/txrui/Txrui_script/raw/refs/heads/main/pve.sh
+# wget -O pve.sh https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/pve.sh
 # chmod +x pve.sh && sudo ./pve.sh
 
 # pause
