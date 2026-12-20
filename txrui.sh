@@ -4,10 +4,10 @@
 #==============================================
 #
 # 一键运行命令:
-# curl -fsSL https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh | sudo bash
+# curl -fSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui.sh -o txrui.sh && chmod +x txrui.sh && ./txrui.sh
 #
 # 或手动下载:
-# wget -O txrui.sh https://raw.githubusercontent.com/txrui/script/refs/heads/txrui.sh
+# wget -O txrui.sh https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/txrui.sh
 # chmod +x txrui.sh && sudo ./txrui.sh
 
 # 启用错误检查（在函数定义之前）
