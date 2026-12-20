@@ -5624,6 +5624,8 @@ samba_share_menu() {
     echo "3) 查看共享和服务状态"
     echo "4) 启动并设置开机自启"
     echo "5) 停止 Samba 服务"
+    echo "6) 开启普通用户以 root 身份操作共享目录"
+    echo "7) 关闭普通用户以 root 身份操作共享目录"
     echo "0) 返回上级菜单"
     echo "99) 退出脚本"
     read -rp "请选择: " choice
@@ -5633,6 +5635,8 @@ samba_share_menu() {
       3) samba_show_status ;;
       4) samba_service_action start ;;
       5) samba_service_action stop ;;
+      6) samba_enable_force_root ;;
+      7) samba_disable_force_root ;;
       0) return ;;
       99) exit 0 ;;
       *) error "无效选项"; pause ;;
@@ -5799,13 +5803,128 @@ EOF
   pause
 }
 
+samba_enable_force_root() {
+  samba_set_force_root enable
+}
+
+samba_disable_force_root() {
+  samba_set_force_root disable
+}
+
+samba_set_force_root() {
+  local mode="$1"
+  local action_text="开启"
+  [ "$mode" = "disable" ] && action_text="关闭"
+  clear
+  echo "=========================================="
+  echo "   ${action_text}普通用户以 root 身份操作共享目录"
+  echo "=========================================="
+  local conf="/etc/samba/smb.conf"
+  if ! command -v testparm >/dev/null 2>&1 || [ ! -f "$conf" ]; then
+    error "未检测到 Samba，请先选择安装/更新 Samba"
+    pause
+    return 1
+  fi
+
+  read -rp "共享名称（留空表示应用到所有共享）: " target_share
+  if [ -n "$target_share" ] && [[ ! "$target_share" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    error "共享名称格式无效"
+    pause
+    return 1
+  fi
+  if [ -n "$target_share" ] && ! testparm -s 2>/dev/null | grep -Fxq "[$target_share]"; then
+    error "未找到共享：$target_share"
+    pause
+    return 1
+  fi
+
+  local tmp_conf awk_rc=0
+  tmp_conf=$(mktemp) || { error "无法创建临时配置文件"; pause; return 1; }
+  awk -v target="$target_share" -v mode="$mode" '
+    BEGIN { skip=0; found=0 }
+    function section_name(line,   n) {
+      n = line
+      sub(/^[[:space:]]*\[/, "", n)
+      sub(/\][[:space:]]*$/, "", n)
+      return n
+    }
+    /^[[:space:]]*\[/ {
+      n = section_name($0)
+      if (tolower(n) == "global") {
+        skip = 0
+        print
+        next
+      }
+      if (target == "" || n == target) {
+        print
+        if (mode == "enable") {
+          print "   force user = root"
+          print "   force group = root"
+        }
+        skip = 1
+        found++
+        next
+      }
+      skip = 0
+      print
+      next
+    }
+    skip && /^[[:space:]]*(force user|force group)[[:space:]]*=/ { next }
+    { print }
+    END { if (found == 0) exit 3 }
+  ' "$conf" > "$tmp_conf" || awk_rc=$?
+  if [ "$awk_rc" -eq 3 ]; then
+    rm -f "$tmp_conf"
+    error "未找到可配置的共享，请先新建共享目录"
+    pause
+    return 1
+  elif [ "$awk_rc" -ne 0 ]; then
+    rm -f "$tmp_conf"
+    error "读取 Samba 配置失败"
+    pause
+    return 1
+  fi
+  if ! testparm -s "$tmp_conf" >/dev/null 2>&1; then
+    rm -f "$tmp_conf"
+    error "Samba 配置校验失败，原配置未修改"
+    pause
+    return 1
+  fi
+  cp -a "$conf" "${conf}.bak.$(date +%Y%m%d%H%M%S)" || { rm -f "$tmp_conf"; error "备份原配置失败"; pause; return 1; }
+  if ! install -m 0644 "$tmp_conf" "$conf"; then
+    rm -f "$tmp_conf"
+    error "写入 Samba 配置失败"
+    pause
+    return 1
+  fi
+  rm -f "$tmp_conf"
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl restart smbd 2>/dev/null || systemctl restart smb 2>/dev/null || {
+      error "配置已保存，但 Samba 服务重启失败"; pause; return 1;
+    }
+  fi
+  ok "已${action_text}普通用户以 root 身份操作共享目录"
+  if [ -n "$target_share" ]; then
+    echo "共享：$target_share"
+  else
+    echo "共享：全部共享"
+  fi
+  if [ "$mode" = "enable" ]; then
+    echo "已写入：force user = root、force group = root"
+    warn "此设置会让所有可登录该共享的 SMB 用户以 root 身份读写文件，请仅对可信账号开放。"
+  else
+    echo "已移除：force user、force group"
+  fi
+  pause
+}
+
 samba_show_status() {
   clear
   echo "=========================================="
   echo "         Samba 状态"
   echo "=========================================="
   if command -v testparm >/dev/null 2>&1; then
-    testparm -s 2>/dev/null | grep -E '^\[|^[[:space:]]*(path|valid users|read only|guest ok)[[:space:]]*=' || true
+    testparm -s 2>/dev/null | grep -E '^\[|^[[:space:]]*(path|valid users|read only|guest ok|force user|force group)[[:space:]]*=' || true
   else
     error "Samba 尚未安装"
   fi
