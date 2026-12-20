@@ -4,7 +4,7 @@
 #==============================================
 #
 # 一键运行命令:
-# curl -fsSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/pve.sh | sudo bash
+# curl -fsSL https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/pve.sh -o pve.sh && chmod +x pve.sh && ./pve.sh
 #
 # 或手动下载:
 # wget -O pve.sh https://raw.githubusercontent.com/txrui/Txrui_script/refs/heads/main/pve.sh
