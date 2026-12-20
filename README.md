@@ -1,230 +1,94 @@
-# 田小瑞一键脚本 v1.0.4
+# 田小瑞一键脚本
 
-> 一个功能强大的 Linux 服务器管理脚本，提供系统优化、应用安装、网络诊断、安全配置等一站式服务。
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Shell: Bash](https://img.shields.io/badge/Shell-Bash-4EAA25?logo=gnu-bash&logoColor=white)](./txrui.sh)
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue?logo=linux&logoColor=white)](./txrui.sh)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Shell Script](https://img.shields.io/badge/Shell-Bash-blue.svg)](https://www.gnu.org/software/bash/)
+一个面向 Linux 服务器的交互式运维工具箱，集成了系统初始化、软件源切换、面板安装、系统安全、网络测试、磁盘管理等常用功能。脚本采用中文彩色菜单，适合在 Debian / Ubuntu / CentOS / RHEL / Fedora / openSUSE / Arch 等系统上使用。
 
-## ✨ 特性
+## 功能菜单
 
-- 🎨 **美观的交互界面** - 彩色输出，清晰的菜单结构
-- 🔒 **安全可靠** - 输入验证、错误处理、安全下载
-- 🚀 **功能丰富** - 涵盖系统管理、网络优化、应用安装等各个方面
-- 📦 **一键安装** - 支持在线一键安装和本地运行
-- 🛠️ **持续更新** - 定期更新，添加新功能和修复问题
+| 序号 | 模块 | 说明 |
+| --- | --- | --- |
+| 1 | 虚拟内存管理 | 查看当前 Swap、添加 1G/2G/4G/8G 或自定义虚拟内存、删除虚拟内存、开机自动挂载、Swappiness 设定 |
+| 2 | 镜像源管理 | 备份/恢复源配置，切换官方源、阿里云、腾讯云、华为云、清华大学、中科大源，支持自动测速并自动选择最快源，更新软件包列表 |
+| 3 | 系统清理 | 清理 APT 缓存、系统日志、临时文件、用户缓存、Docker 未使用资源、Emby / Jellyfin / Plex 缓存等（执行前需确认） |
+| 4 | 系统管理 | 防火墙管理、修改系统时区、修改主机名、修改 Host、切换系统语言 |
+| 5 | 基础工具 | 自动识别系统并安装基础工具包（apt / yum） |
+| 6 | 用户管理 | 查看普通用户、创建用户、修改密码、锁定/解锁用户、删除用户及主目录 |
+| 7 | 安装面板 | 3x-ui、h-ui、s-ui、CasaOS、DPanel、哪吒面板、MCSManager、宝塔面板 |
+| 8 | 安装应用 | qBittorrent-nox（默认版 / 自选版本）、安装 Rclone、NFS 客户端 |
+| 9 | 服务器信息 | 展示 CPU、内存、磁盘、交换空间、运行时间、系统负载、网络接口、公网 IPv4/IPv6、DNS 等信息 |
+| 10 | 系统与安全工具 | SSH 密钥管理、DNS 配置、NTP 时间同步、SSH 端口修改、Python 管理、Docker 管理、SSL 证书助手、ICMP 响应控制、网络诊断、数据库管理、Fail2Ban 管理 |
+| 11 | 网络优化与测试 | GitHub 加速、TCPX BBR 优化、BBR 优化脚本、三网回程延迟、三网回程线路、三网测速、IP 质量检测、流媒体测试 |
+| 12 | 磁盘管理共享与文件工具 | 目录占用分析、SMB 共享管理、硬盘管理（分区/挂载/扩容/卸载）、端口转发 |
+| 13 | DD 重装系统 | 调用 reinstall 脚本重装系统，支持默认密码 `txrui` 或自定义 root 密码 |
 
-## 📋 功能列表
+此外，群晖与 PVE 相关工具已独立为 [`synology_pve_tools.sh`](./synology_pve_tools.sh)，包含群晖状态、硬盘温度、目录权限、root 密码、RAID 数据块调整、超级权限，以及 PVE 一键命令和 PVE 磁盘目录。
 
-### 系统优化
-- ✅ 虚拟内存管理（添加/删除/自动挂载/Swappiness 设定）
-- ✅ 镜像源管理（支持 Debian/Ubuntu/CentOS/Rocky/AlmaLinux）
-- ✅ BBR 网络优化
+## 快速使用
 
-### 应用安装
-- ✅ 流媒体解锁测试
-- ✅ 宝塔面板安装
-- ✅ DPanel 面板安装
-- ✅ CasaOS 面板安装
-- ✅ qBittorrent 下载工具（系统版本/自定义版本）
+### 方式一：在线一键运行
 
-### 系统维护
-- ✅ 一键清理日志和缓存
-- ✅ 防火墙管理（UFW/Firewalld）
-- ✅ 系统时区修改
-- ✅ 主机名修改
-- ✅ Host 文件编辑
-- ✅ 系统语言切换
-- ✅ 服务器详细信息查看
-
-### 系统工具
-- ✅ SSH 密钥管理（生成/添加/删除/查看）
-- ✅ 网络诊断工具（Ping/Traceroute/端口扫描/路由追踪）
-- ✅ DNS 配置管理（查看/修改/测试）
-- ✅ Docker 管理（安装/卸载/服务管理）
-- ✅ 数据库管理（MySQL/MariaDB/PostgreSQL）
-- ✅ Python 环境管理（安装/虚拟环境）
-
-### 安全工具
-- ✅ Fail2Ban 管理（安装/配置/服务管理）
-- ✅ SSL 证书续签助手
-- ✅ SSH 端口修改
-- ✅ ICMP 响应控制
-
-### 网络增强
-- ✅ GitHub 加速配置
-- ✅ NTP 时间同步
-- ✅ 网络测试工具
-
-### 快捷工具
-- ✅ BBR 优化脚本（TCPX/BBR）
-- ✅ 面板安装（哪吒/3x-ui/h-ui/s-ui/MCSManager）
-- ✅ 网络测试（三网回程/测速/IP质量检测）
-- ✅ 系统工具（Rclone/NFS客户端/端口转发/目录占用查看）
-- ✅ 群辉工具（状态查看/硬盘温度/权限管理/密码修改）
-- ✅ PVE 工具（源配置/磁盘管理）
-- ✅ 系统重装（DD 重装）
-
-## 🚀 快速开始
-
-### 一键安装运行
+> 上传到 GitHub 后，请将仓库地址替换为你自己的仓库地址。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh | sudo bash
 ```
 
-### 手动下载运行
+或：
 
 ```bash
-# 下载脚本
-wget -O txrui.sh https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh
+wget -qO txrui.sh https://raw.githubusercontent.com/txrui/script/refs/heads/main/txrui.sh
+sudo bash txrui.sh
+```
 
-# 添加执行权限
+### 方式二：下载后本地运行
+
+```bash
+git clone https://github.com/txrui/script.git
+cd script
 chmod +x txrui.sh
-
-# 运行脚本（需要 root 权限）
 sudo ./txrui.sh
 ```
 
-## 📖 使用说明
+### 群晖与 PVE 工具
 
-### 系统要求
-
-- **操作系统**: Debian/Ubuntu/CentOS/Rocky Linux/AlmaLinux
-- **权限**: 需要 root 或 sudo 权限
-- **网络**: 需要互联网连接（用于下载和安装）
-
-### 主菜单说明
-
-运行脚本后，会显示主菜单，包含以下分类：
-
-1. **系统优化** - 虚拟内存、镜像源管理
-2. **应用安装** - 流媒体测试、面板安装、服务器信息
-3. **系统维护** - 清理、系统管理
-4. **下载工具** - qBittorrent 安装
-5. **系统工具** - SSH、网络、DNS、Docker、数据库、Python
-6. **安全工具** - Fail2Ban、SSL 证书
-7. **网络增强** - GitHub 加速、SSH 端口、ICMP、NTP
-8. **面板工具** - CasaOS
-9. **快捷工具** - BBR、面板、网络测试、群辉、PVE 等
-
-### 常用功能示例
-
-#### 添加虚拟内存
-
-```
-主菜单 → 1 (虚拟内存管理) → 选择大小 (2/3/4/5) → 确认
+```bash
+wget -qO synology_pve_tools.sh https://raw.githubusercontent.com/txrui/script/refs/heads/main/synology_pve_tools.sh
+chmod +x synology_pve_tools.sh
+sudo ./synology_pve_tools.sh
 ```
 
-#### 更换镜像源
+## 使用要求
 
-```
-主菜单 → 2 (镜像源管理) → 选择系统类型 → 选择镜像源 → 确认
-```
+- 建议使用 `root` 用户或通过 `sudo` 运行脚本
+- 需要具备基本命令：`curl`、`wget`、`awk`、`sed` 等
+- 部分功能需要访问互联网下载脚本或软件包
+- 支持 apt、dnf/yum、zypper、pacman 等包管理器（不同系统可用的功能略有差异）
 
-#### 安装 qBittorrent
+## 安全说明
 
-```
-主菜单 → 9 (安装系统默认版本QB) 或 10 (选择安装版本QB)
-```
+- 安装面板、网络测试、BBR 优化、DD 重装系统等功能会下载并执行第三方远程脚本，执行前脚本会显示来源并要求二次确认
+- **DD 重装系统会清空当前系统及全部数据，操作前请务必备份重要数据**
+- 磁盘管理、删除虚拟内存、用户管理等高危操作请谨慎执行
+- 切换镜像源前脚本会自动备份源配置，如出现问题可通过「恢复配置备份」还原
 
-#### 网络诊断
+## 文件说明
 
-```
-主菜单 → 12 (网络诊断工具) → 选择诊断类型
-```
+| 文件 | 说明 |
+| --- | --- |
+| `txrui.sh` | 主脚本 |
+| `synology_pve_tools.sh` | 群晖与 PVE 专用工具脚本 |
+| `README.md` | 项目说明 |
+| `LICENSE` | MIT 开源许可证 |
 
-## 🔧 功能详解
+## 免责声明
 
-### 虚拟内存管理
+本脚本仅用于服务器运维与学习交流，使用前请确认各项操作符合你的环境与需求。因误操作、第三方脚本或系统环境差异造成的任何数据丢失或损失，需由使用者自行承担。
 
-支持快速添加 1G/2G/4G/8G 虚拟内存，或自定义大小。可设置开机自动挂载，支持 Swappiness 参数调整。
+## License
 
-### 镜像源管理
+本项目基于 [MIT License](./LICENSE) 开源，你可以自由使用、修改和分发，但请保留原始版权声明。
 
-支持以下系统的镜像源管理：
-- Debian (11/12)
-- Ubuntu (20.04/22.04/24.04)
-- CentOS (7/8)
-- Rocky Linux (8/9)
-- AlmaLinux (8/9)
-
-镜像源包括：阿里云、腾讯云、华为云、清华大学、中科大、网易等。
-
-### qBittorrent 安装
-
-- **系统版本**: 使用系统包管理器安装
-- **自定义版本**: 从 GitHub 下载指定版本（支持最新版和指定版本号）
-
-安装完成后会自动配置 systemd 服务，支持开机自启。
-
-### Docker 管理
-
-- 自动检测系统并安装 Docker
-- 支持 Docker Compose 安装
-- 服务管理（启动/停止/重启/状态查看）
-
-### 数据库管理
-
-支持 MySQL、MariaDB、PostgreSQL 的安装和管理。
-
-### Python 环境管理
-
-- 安装 Python 3.x
-- 创建和管理虚拟环境
-- pip 配置
-
-## ⚠️ 注意事项
-
-1. **权限要求**: 脚本需要 root 权限运行，请使用 `sudo` 执行
-2. **备份重要数据**: 某些操作（如系统重装）会修改系统配置，请提前备份
-3. **网络连接**: 需要稳定的互联网连接用于下载和安装
-4. **系统兼容性**: 建议在干净的系统中使用，避免与现有配置冲突
-5. **安全警告**: 某些操作会修改系统网络配置，请谨慎操作
-
-## 🤝 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-- 提交 Bug: [Issues](https://github.com/txrui/script/issues)
-- 功能建议: [Issues](https://github.com/txrui/script/issues)
-- 代码贡献: [Pull Requests](https://github.com/txrui/script/pulls)
-
-## 🐛 问题反馈
-
-如果遇到问题或有功能建议，请通过以下方式反馈：
-
-- **GitHub Issues**: [提交 Issue](https://github.com/txrui/script/issues)
-- **脚本版本**: v1.0.4
-
-## 📝 更新日志
-
-### v1.0.4
-- 修复各种Bug
-  
-### v1.0.3
-- 新增虚拟内存 Swappiness 设定功能
-- 优化虚拟内存管理菜单
-- 改进用户体验和错误处理
-
-### v1.0.2
-- 更新版本号
-- 优化界面显示
-- 修复已知问题
-
-### v1.0.1
-- 初始版本发布
-- 基础功能实现
-
-## 📄 许可证
-
-本项目采用 MIT 许可证。详见 [LICENSE](LICENSE) 文件。
-
-## 🙏 致谢
-
-感谢所有贡献者和使用者的支持！
-
----
-
-**提示**: 使用前请仔细阅读说明，确保了解每个功能的作用和影响。
-
-**⭐ 如果这个项目对你有帮助，请给个 Star 支持一下！**
+Copyright (c) 2026 txrui
